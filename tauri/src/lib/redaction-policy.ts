@@ -109,6 +109,44 @@ export function restorePiiText({
     .join("");
 }
 
+type SelectedMatchGroup = {
+  start: number;
+  end: number;
+  value: string;
+  matches: PiiMatch[];
+  index: number;
+};
+
+/** Group overlapping selected spans so no selected suffix remains visible. */
+function groupSelectedMatches(
+  matches: PiiMatch[],
+  selection: PiiMatchSelection,
+): SelectedMatchGroup[] {
+  const groups: SelectedMatchGroup[] = [];
+
+  selectedPiiMatches(matches, selection).forEach((match, index) => {
+    const previous = groups[groups.length - 1];
+    if (!previous || match.start >= previous.end) {
+      groups.push({
+        start: match.start,
+        end: match.end,
+        value: match.value,
+        matches: [match],
+        index: index + 1,
+      });
+      return;
+    }
+
+    previous.matches.push(match);
+    if (match.end > previous.end) {
+      previous.value += match.value.slice(previous.end - match.start);
+      previous.end = match.end;
+    }
+  });
+
+  return groups;
+}
+
 export function createRedactedTextSegments({
   input,
   matches,
@@ -120,23 +158,21 @@ export function createRedactedTextSegments({
   selection: PiiMatchSelection;
   indexFormat: PiiIndexFormat;
 }): PiiTextSegment[] {
-  const selectedMatches = selectedPiiMatches(matches, selection);
+  const groups = groupSelectedMatches(matches, selection);
   const segments: PiiTextSegment[] = [];
   let cursor = 0;
 
-  selectedMatches.forEach((match, index) => {
-    if (match.start < cursor) return;
-
-    const plainText = input.slice(cursor, match.start);
+  groups.forEach((group) => {
+    const plainText = input.slice(cursor, group.start);
     if (plainText) {
       segments.push({ text: plainText, matches: [] });
     }
 
     segments.push({
-      text: replacementLabel(match.kind, index + 1, indexFormat),
-      matches: [match],
+      text: replacementLabel(group.matches[0].kind, group.index, indexFormat),
+      matches: group.matches,
     });
-    cursor = match.end;
+    cursor = group.end;
   });
 
   const trailingText = input.slice(cursor);
@@ -164,16 +200,24 @@ export function createRestoredTextSegments({
 }): PiiTextSegment[] {
   // Locate each selected match's token with the same first-occurrence
   // semantics restorePiiText uses to replace them.
-  const located: Array<{ start: number; end: number; match: PiiMatch }> = [];
+  const located: Array<{
+    start: number;
+    end: number;
+    group: SelectedMatchGroup;
+  }> = [];
   const searchOffsets = new Map<string, number>();
 
-  selectedPiiMatches(matches, selection).forEach((match, index) => {
-    const token = replacementLabel(match.kind, index + 1, indexFormat);
+  groupSelectedMatches(matches, selection).forEach((group) => {
+    const token = replacementLabel(
+      group.matches[0].kind,
+      group.index,
+      indexFormat,
+    );
     const start = input.indexOf(token, searchOffsets.get(token) ?? 0);
     if (start === -1) return;
 
     searchOffsets.set(token, start + token.length);
-    located.push({ start, end: start + token.length, match });
+    located.push({ start, end: start + token.length, group });
   });
 
   located.sort((left, right) => left.start - right.start);
@@ -181,7 +225,7 @@ export function createRestoredTextSegments({
   const segments: PiiTextSegment[] = [];
   let cursor = 0;
 
-  located.forEach(({ start, end, match }) => {
+  located.forEach(({ start, end, group }) => {
     if (start < cursor) return;
 
     const plainText = input.slice(cursor, start);
@@ -190,8 +234,8 @@ export function createRestoredTextSegments({
     }
 
     segments.push({
-      text: emit === "values" ? match.value : input.slice(start, end),
-      matches: [match],
+      text: emit === "values" ? group.value : input.slice(start, end),
+      matches: group.matches,
     });
     cursor = end;
   });
