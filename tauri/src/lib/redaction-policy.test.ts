@@ -440,3 +440,113 @@ describe("overlapping PII matches", () => {
     ).toBe(input);
   });
 });
+
+describe("partially overlapping selected matches", () => {
+  const input = "Secret: abcdefghi, next: xyz";
+  const overlaps: PiiMatch[] = [
+    { id: "first", kind: "Secret", value: "abcd", start: 8, end: 12 },
+    { id: "second", kind: "Other", value: "defg", start: 11, end: 15 },
+    { id: "third", kind: "Other", value: "ghi", start: 14, end: 17 },
+    { id: "next", kind: "Secret", value: "xyz", start: 25, end: 28 },
+  ];
+
+  for (const indexFormat of ["none", "number", "id"] as const) {
+    it(`redacts the full overlapping chain and restores it (${indexFormat})`, () => {
+      const selection = createMatchSelection(overlaps);
+      const redacted = formatRedactedText({
+        input,
+        matches: overlaps,
+        selection,
+        indexFormat,
+      });
+      expect(redacted).toBe(
+        `Secret: ${replacementLabel("Secret", 1, indexFormat)}, next: ${replacementLabel("Secret", 4, indexFormat)}`,
+      );
+      expect(
+        restorePiiText({
+          input: redacted,
+          matches: overlaps,
+          selection,
+          indexFormat,
+        }),
+      ).toBe(input);
+      const segments = createRedactedTextSegments({
+        input,
+        matches: overlaps,
+        selection,
+        indexFormat,
+      });
+      expect(
+        segments
+          .find((segment) => segment.matches.length > 1)
+          ?.matches.map((match) => match.id),
+      ).toEqual(["first", "second", "third"]);
+    });
+  }
+
+  it("excludes deselected overlaps and leaves the unselected suffix intact", () => {
+    const selection = { first: true, second: false, third: false, next: false };
+    const redacted = formatRedactedText({
+      input,
+      matches: overlaps,
+      selection,
+      indexFormat: "number",
+    });
+    expect(redacted).toBe("Secret: [SECRET:1]efghi, next: xyz");
+    expect(
+      restorePiiText({
+        input: redacted,
+        matches: overlaps,
+        selection,
+        indexFormat: "number",
+      }),
+    ).toBe(input);
+  });
+
+  it("keeps adjacent matches separate and groups contained matches", () => {
+    const adjacent: PiiMatch[] = [
+      { id: "one", kind: "Secret", value: "abcd", start: 0, end: 4 },
+      { id: "inside", kind: "Other", value: "bc", start: 1, end: 3 },
+      { id: "two", kind: "Secret", value: "ef", start: 4, end: 6 },
+    ];
+    const selection = createMatchSelection(adjacent);
+    const redacted = formatRedactedText({
+      input: "abcdef",
+      matches: adjacent,
+      selection,
+      indexFormat: "number",
+    });
+    expect(redacted).toBe("[SECRET:1][SECRET:3]");
+    expect(
+      restorePiiText({
+        input: redacted,
+        matches: adjacent,
+        selection,
+        indexFormat: "number",
+      }),
+    ).toBe("abcdef");
+  });
+
+  it("uses UTF-16 positions to restore overlapping Unicode spans", () => {
+    const unicode: PiiMatch[] = [
+      { id: "one", kind: "Secret", value: "😀가", start: 0, end: 3 },
+      { id: "two", kind: "Secret", value: "가나다", start: 2, end: 5 },
+    ];
+    const selection = createMatchSelection(unicode);
+    const redacted = formatRedactedText({
+      input: "😀가나다",
+      matches: unicode,
+      selection,
+      indexFormat: "none",
+    });
+    expect(redacted).toBe("[SECRET]");
+    expect(
+      restorePiiText({
+        input: redacted,
+        matches: unicode,
+        selection,
+        indexFormat: "none",
+      }),
+    ).toBe("😀가나다");
+  });
+});
