@@ -35,7 +35,14 @@ export function installReadableStreamAsyncIterator() {
           async next() {
             if (isFinished) return { done: true, value: undefined };
 
-            const result = await reader.read();
+            let result: ReadableStreamReadResult<unknown>;
+            try {
+              result = await reader.read();
+            } catch (error) {
+              isFinished = true;
+              reader.releaseLock();
+              throw error;
+            }
             if (result.done) {
               isFinished = true;
               reader.releaseLock();
@@ -47,10 +54,13 @@ export function installReadableStreamAsyncIterator() {
           async return() {
             if (!isFinished) {
               isFinished = true;
-              if (!options.preventCancel) {
-                await reader.cancel();
+              try {
+                if (!options.preventCancel) {
+                  await reader.cancel();
+                }
+              } finally {
+                reader.releaseLock();
               }
-              reader.releaseLock();
             }
 
             return { done: true, value: undefined };
