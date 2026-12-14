@@ -216,7 +216,8 @@ function findNearestLiteralMatch(
       bestDistance = distance;
     }
 
-    searchStart = found + Math.max(1, value.length);
+    // Advance one code unit so overlapping occurrences are considered too.
+    searchStart = found + 1;
   }
 
   if (bestStart !== -1) return bestStart;
