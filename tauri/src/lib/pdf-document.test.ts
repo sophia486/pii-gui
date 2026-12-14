@@ -74,6 +74,26 @@ describe("rectsForPdfMatch", () => {
     expect(rects[1].width).toBeCloseTo(20);
   });
 
+  it("uses the nearest overlapping occurrence for drifted model offsets", () => {
+    const text = "banana";
+    const charBoxes = Array.from({ length: text.length }, (_, index) => ({
+      pageIndex: 0,
+      x: index * 10,
+      y: 200,
+      width: 10,
+      height: 12,
+    }));
+    const document = documentWithCharBoxes(charBoxes, text);
+    const [rect] = rectsForPdfMatch(document, {
+      ...matchOver(4, 7),
+      value: "ana",
+    });
+
+    // "ana" begins at both index 1 and index 3; 3 is nearest to 4.
+    expect(rect.x).toBeCloseTo(22);
+    expect(rect.width).toBeCloseTo(40);
+  });
+
   it("resolves drifted model offsets by searching for the literal match value", () => {
     const text = "AAAA secret@example.com BBB";
     const charBoxes = Array.from({ length: text.length }, (_, index) => ({
