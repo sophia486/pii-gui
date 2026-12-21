@@ -80,7 +80,8 @@ export function scanExportedText(
           start: offset,
           end: offset + selected.value.length,
         });
-        offset += selected.value.length;
+        // Advance one code unit so overlapping occurrences are also counted.
+        offset += 1;
       }
     }
     const unique = new Map(
