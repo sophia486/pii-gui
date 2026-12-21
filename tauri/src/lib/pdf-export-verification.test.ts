@@ -47,6 +47,20 @@ it("applies custom rules and deduplicates identical regex/source spans", () => {
   expect(report.residualMatchCount).toBe(2);
   expect(JSON.stringify(report)).not.toContain("private client");
 });
+it("counts every overlapping occurrence of a selected value", () => {
+  const report = scanExportedText(
+    ["abcabcabc"],
+    [{ ...selected, kind: "private_person", value: "abcabc" }],
+    [],
+    "hash",
+  );
+  expect(report.residualMatchCount).toBe(2);
+  expect(report.residuals).toContainEqual({
+    page: 1,
+    kind: "private_person",
+    count: 2,
+  });
+});
 it("loads the actual output bytes and destroys the pdf.js task", async () => {
   getDocument.mockReturnValue({
     promise: Promise.resolve({
