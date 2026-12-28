@@ -167,6 +167,29 @@ describe("redaction policy", () => {
     ]);
   });
 
+  it("finds overlapping exact custom rule occurrences", () => {
+    const rule: PiiCustomRule = {
+      id: "overlap",
+      name: "Token",
+      mode: "exact",
+      pattern: "aba",
+    };
+    const matches = applyCustomRules("ababa", [rule]);
+
+    expect(matches.map((match) => [match.start, match.end])).toEqual([
+      [0, 3],
+      [2, 5],
+    ]);
+    expect(
+      formatRedactedText({
+        input: "ababa",
+        matches,
+        selection: createMatchSelection(matches),
+        indexFormat: "none",
+      }),
+    ).toBe("[TOKEN]");
+  });
+
   it("preserves overlapping matches for highlight rendering", () => {
     expect(
       mergePiiMatches([
