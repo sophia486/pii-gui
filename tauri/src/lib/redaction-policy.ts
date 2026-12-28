@@ -311,7 +311,8 @@ function exactMatches(input: string, rule: PiiCustomRule) {
     if (start === -1) break;
 
     matches.push(customMatch(rule, rule.pattern, start, matches.length));
-    offset = start + rule.pattern.length;
+    // Advance one code unit so overlapping occurrences are also matched.
+    offset = start + 1;
   }
 
   return matches;
